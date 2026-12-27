@@ -687,8 +687,13 @@ def generate_study_plan(data, api_key):
             + "; ".join(structure_errors)
         )
 
-    plan, timetable_errors = validate_and_clean_timetable(
-        plan, data
+    # Generate the timetable using Python.
+    plan["daily_schedule"] = generate_daily_timetable(
+        data, plan
     )
-
+    
+    # Python generates valid dates and weekdays,
+    # so no AI timetable validation warnings are needed.
+    timetable_errors = []
+    
     return plan, timetable_errors
