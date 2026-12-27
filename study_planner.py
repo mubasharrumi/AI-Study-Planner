@@ -587,7 +587,7 @@ def generate_daily_timetable(data, plan):
                     14 / (days_until_exam + 7)
                 )
 
-                                previous_sessions = session_counts[name]
+                previous_sessions = session_counts[name]
 
                 base_score = (
                     priority * 2
