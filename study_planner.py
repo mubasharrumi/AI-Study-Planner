@@ -1,0 +1,417 @@
+
+import json
+from datetime import date, datetime
+from zoneinfo import ZoneInfo
+
+from groq import Groq
+
+
+MODEL_NAME = "openai/gpt-oss-120b"
+
+
+SYSTEM_PROMPT = """
+You are an experienced academic study planner.
+
+Create realistic, personalized study plans using the
+student information provided.
+
+Return ONLY valid JSON. Do not include Markdown fences,
+explanations outside JSON, or additional text.
+
+The JSON must contain exactly these eight top-level keys:
+
+{
+  "personalized_strategy": {},
+  "feasibility_analysis": {},
+  "daily_schedule": [],
+  "weekly_roadmap": [],
+  "subject_wise_plan": [],
+  "revision_schedule": [],
+  "priority_analysis": [],
+  "study_recommendations": []
+}
+
+IMPORTANT SCHEDULING RULES:
+
+1. Use the current date supplied by the application.
+2. Schedule only on the student's available weekdays.
+3. The weekday label must match the actual calendar date.
+4. Respect the preferred daily start and end times.
+5. Never exceed the daily study-hour limit.
+6. Respect the requested session duration.
+7. Include breaks between study sessions.
+8. Never schedule a subject on or after its exam date.
+9. Give more attention to difficult, weak, high-priority,
+   and urgent subjects.
+10. Include learning, practice, and revision.
+11. Do not invent student information or exam dates.
+12. Be honest about whether the available preparation
+    time is sufficient.
+13. Generate a realistic schedule. Do not fill every
+    available hour unnecessarily.
+
+Each daily_schedule entry must contain:
+
+{
+  "date": "YYYY-MM-DD",
+  "day": "Monday",
+  "start_time": "09:00",
+  "end_time": "10:00",
+  "duration_minutes": 60,
+  "subject": "Mathematics",
+  "activity": "Learning",
+  "topic": "Topic description",
+  "description": "What the student should do"
+}
+
+For breaks, use:
+"subject": "Break"
+and
+"activity": "Break"
+
+Use the remaining sections to explain the strategy,
+feasibility, weekly roadmap, subject plans, revision,
+priority analysis, and recommendations.
+"""
+
+
+def validate_student_data(data):
+
+    errors = []
+
+    profile = data.get("student_profile", {})
+    subjects = data.get("subjects", [])
+    availability = data.get("study_availability", {})
+    preferences = data.get("additional_preferences", {})
+
+    if not profile.get("name"):
+        errors.append("Student name is required.")
+
+    if not profile.get("education_level"):
+        errors.append("Education level is required.")
+
+    if not subjects:
+        errors.append("At least one subject is required.")
+
+    subject_names = []
+
+    for subject in subjects:
+
+        name = subject.get("subject_name")
+
+        if not name:
+            errors.append("Every subject needs a name.")
+            continue
+
+        if name in subject_names:
+            errors.append(f"Duplicate subject: {name}")
+
+        subject_names.append(name)
+
+        try:
+            exam_date = date.fromisoformat(subject["exam_date"])
+
+            if exam_date < date.today():
+                errors.append(
+                    f"{name}: Exam date cannot be in the past."
+                )
+
+        except (ValueError, KeyError, TypeError):
+            errors.append(
+                f"{name}: Exam date must use YYYY-MM-DD."
+            )
+
+    try:
+        daily_hours = float(availability["daily_study_hours"])
+
+        if not 0 < daily_hours <= 16:
+            errors.append(
+                "Daily study hours must be between 0 and 16."
+            )
+
+        start = datetime.strptime(
+            availability["start_time"], "%H:%M"
+        )
+
+        end = datetime.strptime(
+            availability["end_time"], "%H:%M"
+        )
+
+        if end <= start:
+            errors.append(
+                "End time must be later than start time."
+            )
+
+        elif daily_hours * 60 > (
+            end - start
+        ).total_seconds() / 60:
+            errors.append(
+                "Daily study hours exceed the available time window."
+            )
+
+    except (ValueError, KeyError, TypeError):
+        errors.append("Invalid study availability settings.")
+
+    if not availability.get("available_days"):
+        errors.append("Select at least one available weekday.")
+
+    if not preferences.get("study_goal"):
+        errors.append("A study goal is required.")
+
+    return len(errors) == 0, errors
+
+
+def build_user_prompt(data):
+
+    today = datetime.now(
+        ZoneInfo("Asia/Seoul")
+    ).date()
+
+    return f"""
+Create a personalized study plan using this information.
+
+CURRENT DATE: {today}
+
+STUDENT INFORMATION:
+{json.dumps(data, indent=2, ensure_ascii=False)}
+
+Generate a realistic schedule from today until the
+last examination.
+
+Check every date against its actual weekday.
+
+Respect all student availability and examination
+deadlines.
+
+Return the exact JSON structure specified in the
+system instructions.
+"""
+
+
+def validate_json_structure(plan):
+
+    required_keys = [
+        "personalized_strategy",
+        "feasibility_analysis",
+        "daily_schedule",
+        "weekly_roadmap",
+        "subject_wise_plan",
+        "revision_schedule",
+        "priority_analysis",
+        "study_recommendations"
+    ]
+
+    errors = []
+
+    for key in required_keys:
+
+        if key not in plan:
+            errors.append(f"Missing section: {key}")
+
+    if errors:
+        return False, errors
+
+    list_sections = [
+        "daily_schedule",
+        "weekly_roadmap",
+        "subject_wise_plan",
+        "revision_schedule",
+        "priority_analysis",
+        "study_recommendations"
+    ]
+
+    for key in list_sections:
+
+        if not isinstance(plan[key], list):
+            errors.append(f"{key} must be a list.")
+
+    if not isinstance(plan["personalized_strategy"], dict):
+        errors.append("personalized_strategy must be an object.")
+
+    if not isinstance(plan["feasibility_analysis"], dict):
+        errors.append("feasibility_analysis must be an object.")
+
+    return len(errors) == 0, errors
+
+
+def validate_and_clean_timetable(plan, data):
+
+    availability = data["study_availability"]
+
+    available_days = availability["available_days"]
+
+    start_window = datetime.strptime(
+        availability["start_time"], "%H:%M"
+    ).time()
+
+    end_window = datetime.strptime(
+        availability["end_time"], "%H:%M"
+    ).time()
+
+    daily_limit = float(
+        availability["daily_study_hours"]
+    )
+
+    exam_dates = {
+        subject["subject_name"]: date.fromisoformat(
+            subject["exam_date"]
+        )
+        for subject in data["subjects"]
+    }
+
+    cleaned_sessions = []
+    errors = []
+    daily_minutes = {}
+    previous_end = {}
+
+    for index, session in enumerate(plan["daily_schedule"]):
+
+        try:
+            session_date = date.fromisoformat(session["date"])
+
+            start = datetime.strptime(
+                session["start_time"], "%H:%M"
+            ).time()
+
+            end = datetime.strptime(
+                session["end_time"], "%H:%M"
+            ).time()
+
+            duration = int(session["duration_minutes"])
+            subject = session["subject"]
+
+        except (ValueError, KeyError, TypeError):
+            errors.append(
+                f"Session {index + 1}: Invalid date, time, or duration."
+            )
+            continue
+
+        actual_day = session_date.strftime("%A")
+
+        if session_date < date.today():
+            errors.append(
+                f"Session {index + 1}: Date is in the past."
+            )
+            continue
+
+        if session["day"] != actual_day:
+            errors.append(
+                f"Session {index + 1}: Weekday does not match its date."
+            )
+            continue
+
+        if actual_day not in available_days:
+            errors.append(
+                f"Session {index + 1}: Unavailable weekday."
+            )
+            continue
+
+        if start < start_window or end > end_window or start >= end:
+            errors.append(
+                f"Session {index + 1}: Outside available time."
+            )
+            continue
+
+        actual_duration = (
+            datetime.combine(session_date, end)
+            - datetime.combine(session_date, start)
+        ).total_seconds() / 60
+
+        if actual_duration != duration:
+            errors.append(
+                f"Session {index + 1}: Incorrect duration."
+            )
+            continue
+
+        if subject in exam_dates:
+            if session_date >= exam_dates[subject]:
+                errors.append(
+                    f"Session {index + 1}: Scheduled on or after exam."
+                )
+                continue
+
+        key = session_date
+
+        if key in previous_end and start < previous_end[key]:
+            errors.append(
+                f"Session {index + 1}: Overlaps another session."
+            )
+            continue
+
+        if subject != "Break":
+
+            new_total = daily_minutes.get(key, 0) + duration
+
+            if new_total > daily_limit * 60:
+                errors.append(
+                    f"{session_date}: Daily study-hour limit exceeded."
+                )
+                continue
+
+            daily_minutes[key] = new_total
+
+        previous_end[key] = end
+        cleaned_sessions.append(session)
+
+    plan["daily_schedule"] = sorted(
+        cleaned_sessions,
+        key=lambda item: (
+            item["date"],
+            item["start_time"]
+        )
+    )
+
+    return plan, errors
+
+
+def generate_study_plan(data, api_key):
+
+    is_valid, errors = validate_student_data(data)
+
+    if not is_valid:
+        raise ValueError(
+            "Input validation failed: " + "; ".join(errors)
+        )
+
+    client = Groq(api_key=api_key)
+
+    response = client.chat.completions.create(
+        model=MODEL_NAME,
+        messages=[
+            {
+                "role": "system",
+                "content": SYSTEM_PROMPT
+            },
+            {
+                "role": "user",
+                "content": build_user_prompt(data)
+            }
+        ],
+        response_format={"type": "json_object"},
+        reasoning_effort="low",
+        include_reasoning=False,
+        max_completion_tokens=12000
+    )
+
+    raw_result = response.choices[0].message.content
+
+    if not raw_result:
+        raise ValueError("The AI returned an empty response.")
+
+    plan = json.loads(raw_result)
+
+    structure_valid, structure_errors = (
+        validate_json_structure(plan)
+    )
+
+    if not structure_valid:
+        raise ValueError(
+            "Invalid AI response structure: "
+            + "; ".join(structure_errors)
+        )
+
+    plan, timetable_errors = validate_and_clean_timetable(
+        plan, data
+    )
+
+    return plan, timetable_errors
