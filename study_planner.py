@@ -9,6 +9,10 @@ from groq import Groq
 MODEL_NAME = "openai/gpt-oss-120b"
 
 
+def get_today():
+    return datetime.now(ZoneInfo("Asia/Seoul")).date()
+
+
 SYSTEM_PROMPT = """
 You are an experienced academic study planner.
 
@@ -111,7 +115,7 @@ def validate_student_data(data):
         try:
             exam_date = date.fromisoformat(subject["exam_date"])
 
-            if exam_date < date.today():
+            if exam_date < get_today():
                 errors.append(
                     f"{name}: Exam date cannot be in the past."
                 )
@@ -163,9 +167,7 @@ def validate_student_data(data):
 
 def build_user_prompt(data):
 
-    today = datetime.now(
-        ZoneInfo("Asia/Seoul")
-    ).date()
+    today = get_today()
 
     return f"""
 Create a personalized study plan using this information.
@@ -286,28 +288,29 @@ def validate_and_clean_timetable(plan, data):
             )
             continue
 
-            actual_day = session_date.strftime("%A")
-    
-    if session_date < date.today():
-        errors.append(
-            f"Session {index + 1}: Date is in the past."
-        )
-        continue
-    
-    # Correct the weekday using the actual calendar date.
-    session["day"] = actual_day
-    
-    if actual_day not in available_days:
-                errors.append(
-                    f"Session {index + 1}: Unavailable weekday."
-                )
-                continue
-    
-            if start < start_window or end > end_window or start >= end:
-                errors.append(
-                    f"Session {index + 1}: Outside available time."
-                )
-                continue
+        # Calculate the correct weekday from the actual date.
+        actual_day = session_date.strftime("%A")
+
+        if session_date < get_today():
+            errors.append(
+                f"Session {index + 1}: Date is in the past."
+            )
+            continue
+
+        # Correct the AI-generated weekday label.
+        session["day"] = actual_day
+
+        if actual_day not in available_days:
+            errors.append(
+                f"Session {index + 1}: Unavailable weekday."
+            )
+            continue
+
+        if start < start_window or end > end_window or start >= end:
+            errors.append(
+                f"Session {index + 1}: Outside available time."
+            )
+            continue
 
         actual_duration = (
             datetime.combine(session_date, end)
