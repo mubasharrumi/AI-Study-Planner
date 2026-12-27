@@ -176,6 +176,8 @@ def build_user_prompt(data):
 
     today = get_today()
 
+    available_days = data["study_availability"]["available_days"]
+
     return f"""
 Create a personalized study plan using this information.
 
@@ -184,16 +186,22 @@ CURRENT DATE: {today}
 STUDENT INFORMATION:
 {json.dumps(data, indent=2, ensure_ascii=False)}
 
-Generate a realistic schedule from today until the
-last examination.
+AVAILABLE DAYS: {", ".join(available_days)}
 
-Check every date against its actual weekday.
+IMPORTANT WEEKDAY RULES:
+- Only schedule sessions on the AVAILABLE DAYS listed above.
+- Never schedule sessions on any other weekday.
+- Calculate the actual weekday for every calendar date.
+- If today is not an available day, begin on the next available day.
 
-Respect all student availability and examination
-deadlines.
+SCHEDULING REQUIREMENTS:
+- Generate a realistic schedule from today until the last examination.
+- Check every date against its actual weekday.
+- Respect the student's available study hours and time window.
+- Respect examination deadlines.
+- Include breaks between study sessions.
 
-Return the exact JSON structure specified in the
-system instructions.
+Return the exact JSON structure specified in the system instructions.
 """
 
 
