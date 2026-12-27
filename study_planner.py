@@ -587,7 +587,7 @@ def generate_daily_timetable(data, plan):
                     14 / (days_until_exam + 7)
                 )
 
-                previous_sessions = session_counts[name]
+                                previous_sessions = session_counts[name]
 
                 base_score = (
                     priority * 2
@@ -595,8 +595,28 @@ def generate_daily_timetable(data, plan):
                     + preparation
                 )
 
+                target_minutes = subject_target_minutes.get(
+                    name, 0
+                )
+
+                studied_minutes = subject_studied_minutes[name]
+
+                if target_minutes > 0:
+                    target_progress = (
+                        studied_minutes / target_minutes
+                    )
+
+                    target_factor = max(
+                        0.2,
+                        1 - target_progress
+                    )
+                else:
+                    target_factor = 1
+
                 return (
-                    base_score * urgency
+                    base_score
+                    * urgency
+                    * target_factor
                     / (1 + previous_sessions * 0.20)
                 )
 
