@@ -787,7 +787,7 @@ def generate_study_plan(data, api_key):
         response_format={"type": "json_object"},
         reasoning_effort="low",
         include_reasoning=False,
-        max_completion_tokens=12000
+        max_completion_tokens=6000
     )
 
     raw_result = response.choices[0].message.content
