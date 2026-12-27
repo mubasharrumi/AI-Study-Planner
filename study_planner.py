@@ -427,19 +427,29 @@ def generate_daily_timetable(data, plan):
         for subject in subjects
     }
 
-    # Get topics suggested by the AI.
+        # Get topics suggested by the AI.
     subject_topics = {}
 
     for item in plan.get("subject_wise_plan", []):
 
-        if isinstance(item, dict):
+        if not isinstance(item, dict):
+            continue
 
-            name = item.get("subject")
+        name = item.get("subject")
+        topics = item.get("focus_areas", [])
 
-            topics = item.get("focus_areas", [])
+        # Keep only valid, non-empty topic names.
+        if isinstance(topics, list):
+            topics = [
+                topic.strip()
+                for topic in topics
+                if isinstance(topic, str) and topic.strip()
+            ]
+        else:
+            topics = []
 
-            if name and topics:
-                subject_topics[name] = topics
+        if name and topics:
+            subject_topics[name] = topics
 
     # Track how many sessions each subject receives.
     session_counts = {
