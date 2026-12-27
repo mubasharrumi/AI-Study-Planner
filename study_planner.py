@@ -378,6 +378,268 @@ def validate_and_clean_timetable(plan, data):
 
     return plan, errors
 
+def generate_daily_timetable(data, plan):
+
+    availability = data["study_availability"]
+
+    available_days = availability["available_days"]
+
+    daily_limit = int(
+        float(availability["daily_study_hours"]) * 60
+    )
+
+    session_length = int(
+        availability["session_duration"]
+    )
+
+    break_length = int(
+        availability["break_duration"]
+    )
+
+    start_time = datetime.strptime(
+        availability["start_time"], "%H:%M"
+    ).time()
+
+    end_time = datetime.strptime(
+        availability["end_time"], "%H:%M"
+    ).time()
+
+    subjects = data["subjects"]
+
+    exam_dates = {
+        subject["subject_name"]: date.fromisoformat(
+            subject["exam_date"]
+        )
+        for subject in subjects
+    }
+
+    # Get topics suggested by the AI.
+    subject_topics = {}
+
+    for item in plan.get("subject_wise_plan", []):
+
+        if isinstance(item, dict):
+
+            name = item.get("subject")
+
+            topics = item.get("focus_areas", [])
+
+            if name and topics:
+                subject_topics[name] = topics
+
+    # Track how many sessions each subject receives.
+    session_counts = {
+        subject["subject_name"]: 0
+        for subject in subjects
+    }
+
+    activity_cycle = [
+        "Learning",
+        "Practice",
+        "Revision",
+        "Practice"
+    ]
+
+    timetable = []
+
+    today = get_today()
+
+    last_exam = max(exam_dates.values())
+
+    final_study_date = last_exam - timedelta(days=1)
+
+    current_date = today
+
+    while current_date <= final_study_date:
+
+        actual_day = current_date.strftime("%A")
+
+        # Skip unavailable weekdays.
+        if actual_day not in available_days:
+            current_date += timedelta(days=1)
+            continue
+
+        current_time = datetime.combine(
+            current_date, start_time
+        )
+
+        day_end = datetime.combine(
+            current_date, end_time
+        )
+
+        studied_minutes = 0
+
+        while studied_minutes < daily_limit:
+
+            # Find subjects whose exams have not passed.
+            eligible_subjects = [
+                subject
+                for subject in subjects
+                if exam_dates[subject["subject_name"]] > current_date
+            ]
+
+            if not eligible_subjects:
+                break
+
+            remaining_minutes = daily_limit - studied_minutes
+
+            duration = min(
+                session_length,
+                remaining_minutes
+            )
+
+            # Make sure the session fits in the available time.
+            session_end = current_time + timedelta(
+                minutes=duration
+            )
+
+            if session_end > day_end:
+                break
+
+            # Calculate subject priority.
+            def calculate_score(subject):
+
+                name = subject["subject_name"]
+
+                priority_scores = {
+                    "Low": 1,
+                    "Medium": 2,
+                    "High": 3
+                }
+
+                difficulty_scores = {
+                    "Easy": 1,
+                    "Moderate": 2,
+                    "Difficult": 3
+                }
+
+                preparation_scores = {
+                    "Not Started": 4,
+                    "Beginner": 3,
+                    "Intermediate": 2,
+                    "Advanced": 1
+                }
+
+                priority = priority_scores.get(
+                    subject["priority"], 1
+                )
+
+                difficulty = difficulty_scores.get(
+                    subject["difficulty"], 1
+                )
+
+                preparation = preparation_scores.get(
+                    subject["preparation_level"], 1
+                )
+
+                days_until_exam = (
+                    exam_dates[name] - current_date
+                ).days
+
+                urgency = 1 + (
+                    14 / (days_until_exam + 7)
+                )
+
+                previous_sessions = session_counts[name]
+
+                base_score = (
+                    priority * 2
+                    + difficulty * 2
+                    + preparation
+                )
+
+                return (
+                    base_score * urgency
+                    / (1 + previous_sessions * 0.20)
+                )
+
+            # Select the subject with the highest score.
+            selected_subject = max(
+                eligible_subjects,
+                key=calculate_score
+            )
+
+            name = selected_subject["subject_name"]
+
+            count = session_counts[name]
+
+            activity = activity_cycle[
+                count % len(activity_cycle)
+            ]
+
+            topics = subject_topics.get(name, [])
+
+            if topics:
+                topic = topics[count % len(topics)]
+            else:
+                topic = f"{name} study and practice"
+
+            timetable.append({
+                "date": current_date.isoformat(),
+                "day": actual_day,
+                "start_time": current_time.strftime("%H:%M"),
+                "end_time": session_end.strftime("%H:%M"),
+                "duration_minutes": duration,
+                "subject": name,
+                "activity": activity,
+                "topic": topic,
+                "description": (
+                    f"{activity}: Study and practice "
+                    f"{topic} for {name}."
+                )
+            })
+
+            session_counts[name] += 1
+
+            studied_minutes += duration
+
+            current_time = session_end
+
+            # Add a break only if another session can fit.
+            if studied_minutes < daily_limit:
+
+                next_duration = min(
+                    session_length,
+                    daily_limit - studied_minutes
+                )
+
+                break_end = current_time + timedelta(
+                    minutes=break_length
+                )
+
+                next_session_end = break_end + timedelta(
+                    minutes=next_duration
+                )
+
+                if next_session_end <= day_end:
+
+                    timetable.append({
+                        "date": current_date.isoformat(),
+                        "day": actual_day,
+                        "start_time": current_time.strftime("%H:%M"),
+                        "end_time": break_end.strftime("%H:%M"),
+                        "duration_minutes": break_length,
+                        "subject": "Break",
+                        "activity": "Break",
+                        "topic": "Short rest",
+                        "description": "Take a short break."
+                    })
+
+                    current_time = break_end
+
+                else:
+                    break
+
+        current_date += timedelta(days=1)
+
+    return sorted(
+        timetable,
+        key=lambda item: (
+            item["date"],
+            item["start_time"]
+        )
+    )
+
 
 def generate_study_plan(data, api_key):
 
