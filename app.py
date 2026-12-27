@@ -343,7 +343,25 @@ if "study_plan" in st.session_state:
             use_container_width=True,
             hide_index=True
         )
+        # DEBUG: Calculate actual study hours per subject
+        subject_minutes = {}
 
+        for session in plan["daily_schedule"]:
+            subject = session.get("subject")
+
+            if subject == "Break":
+                continue
+
+            duration = session.get("duration_minutes", 0)
+
+            subject_minutes[subject] = (
+                subject_minutes.get(subject, 0) + duration
+            )
+
+        st.write("DEBUG - Subject study hours:")
+
+        for subject, minutes in subject_minutes.items():
+            st.write(subject, round(minutes / 60, 2))
         csv_data = schedule_df.to_csv(
             index=False
         ).encode("utf-8")
