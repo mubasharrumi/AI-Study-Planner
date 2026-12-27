@@ -38,20 +38,27 @@ The JSON must contain exactly these eight top-level keys:
 IMPORTANT SCHEDULING RULES:
 
 1. Use the current date supplied by the application.
-2. Schedule only on the student's available weekdays.
-3. The weekday label must match the actual calendar date.
-4. Respect the preferred daily start and end times.
-5. Never exceed the daily study-hour limit.
-6. Respect the requested session duration.
-7. Include breaks between study sessions.
-8. Never schedule a subject on or after its exam date.
-9. Give more attention to difficult, weak, high-priority,
+2. Read the student's available weekdays carefully.
+3. NEVER schedule any session on an unavailable weekday.
+4. Before creating each session, calculate the actual
+   weekday from its calendar date.
+5. The date and weekday must match exactly.
+6. If today is an unavailable day, start scheduling
+   from the next available weekday.
+7. Do not generate sessions on Sundays unless Sunday
+   is explicitly selected by the student.
+8. Respect the preferred daily start and end times.
+9. Never exceed the daily study-hour limit.
+10. Respect the requested session duration.
+11. Include breaks between study sessions.
+12. Never schedule a subject on or after its exam date.
+13. Give more attention to difficult, weak, high-priority,
    and urgent subjects.
-10. Include learning, practice, and revision.
-11. Do not invent student information or exam dates.
-12. Be honest about whether the available preparation
+14. Include learning, practice, and revision.
+15. Do not invent student information or exam dates.
+16. Be honest about whether the available preparation
     time is sufficient.
-13. Generate a realistic schedule. Do not fill every
+17. Generate a realistic schedule. Do not fill every
     available hour unnecessarily.
 
 Each daily_schedule entry must contain:
