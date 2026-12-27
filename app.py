@@ -292,7 +292,11 @@ if submitted:
                     student_data,
                     api_key
                 )
-
+            st.write("DEBUG - Timetable sessions:", len(plan.get("daily_schedule", [])))
+            
+            st.write("DEBUG - Available days:", student_data["study_availability"]["available_days"])
+            
+            st.write("DEBUG - Exam dates:", [subject["exam_date"] for subject in student_data["subjects"]])
             st.session_state["study_plan"] = plan
             st.session_state["student_data"] = student_data
             st.session_state["timetable_errors"] = timetable_errors
