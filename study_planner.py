@@ -657,7 +657,7 @@ def generate_daily_timetable(data, plan):
             })
 
             session_counts[name] += 1
-
+            subject_studied_minutes[name] += duration
             studied_minutes += duration
 
             current_time = session_end
