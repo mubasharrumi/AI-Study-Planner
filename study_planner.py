@@ -397,7 +397,7 @@ def generate_daily_timetable(data, plan):
     }
 
         # Get topics suggested by the AI.
-    subject_topics = {}
+        subject_topics = {}
 
     for item in plan.get("subject_wise_plan", []):
 
