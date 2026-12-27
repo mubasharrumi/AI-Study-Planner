@@ -286,31 +286,28 @@ def validate_and_clean_timetable(plan, data):
             )
             continue
 
-        actual_day = session_date.strftime("%A")
-
-        if session_date < date.today():
-            errors.append(
-                f"Session {index + 1}: Date is in the past."
-            )
-            continue
-
-        if session["day"] != actual_day:
-            errors.append(
-                f"Session {index + 1}: Weekday does not match its date."
-            )
-            continue
-
-        if actual_day not in available_days:
-            errors.append(
-                f"Session {index + 1}: Unavailable weekday."
-            )
-            continue
-
-        if start < start_window or end > end_window or start >= end:
-            errors.append(
-                f"Session {index + 1}: Outside available time."
-            )
-            continue
+            actual_day = session_date.strftime("%A")
+    
+    if session_date < date.today():
+        errors.append(
+            f"Session {index + 1}: Date is in the past."
+        )
+        continue
+    
+    # Correct the weekday using the actual calendar date.
+    session["day"] = actual_day
+    
+    if actual_day not in available_days:
+                errors.append(
+                    f"Session {index + 1}: Unavailable weekday."
+                )
+                continue
+    
+            if start < start_window or end > end_window or start >= end:
+                errors.append(
+                    f"Session {index + 1}: Outside available time."
+                )
+                continue
 
         actual_duration = (
             datetime.combine(session_date, end)
