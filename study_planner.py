@@ -83,7 +83,21 @@ and
 Use the remaining sections to explain the strategy,
 feasibility, weekly roadmap, subject plans, revision,
 priority analysis, and recommendations.
-"""
+
+IMPORTANT SUBJECT PLAN REQUIREMENTS:
+
+For every subject in "subject_wise_plan", include:
+- "subject": The exact subject name.
+- "total_hours": Recommended total study hours.
+- "focus_areas": A list containing 4–8 specific topics
+  or skills the student should study.
+- "plan": A detailed paragraph explaining the overall
+  study approach for that subject.
+
+The "focus_areas" field MUST be a list of strings.
+Never omit it or replace it with a paragraph.
+Make the topics relevant to the subject and the
+student's preparation level.
 
 
 def validate_student_data(data):
