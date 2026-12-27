@@ -1,0 +1,12 @@
+
+# API keys and private credentials
+.env
+.streamlit/secrets.toml
+
+# Python temporary files
+__pycache__/
+*.py[cod]
+
+# Virtual environments
+venv/
+.venv/
