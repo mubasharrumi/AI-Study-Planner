@@ -457,7 +457,29 @@ def generate_daily_timetable(data, plan):
         subject["subject_name"]: 0
         for subject in subjects
     }
+    # Track the target study time suggested by the AI.
+    subject_target_minutes = {}
 
+    for item in plan.get("subject_wise_plan", []):
+
+        if not isinstance(item, dict):
+            continue
+
+        name = item.get("subject")
+
+        try:
+            target_hours = float(item.get("total_hours", 0))
+        except (ValueError, TypeError):
+            target_hours = 0
+
+        if name and target_hours > 0:
+            subject_target_minutes[name] = target_hours * 60
+
+    # Track how many minutes each subject actually receives.
+    subject_studied_minutes = {
+        subject["subject_name"]: 0
+        for subject in subjects
+    }
     activity_cycle = [
         "Learning",
         "Practice",
