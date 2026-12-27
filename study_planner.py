@@ -98,6 +98,7 @@ The "focus_areas" field MUST be a list of strings.
 Never omit it or replace it with a paragraph.
 Make the topics relevant to the subject and the
 student's preparation level.
+"""
 
 
 def validate_student_data(data):
